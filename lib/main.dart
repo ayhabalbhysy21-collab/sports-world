@@ -1,6 +1,9 @@
 
 import 'package:flutter/material.dart';
-
+import 'dart:convert';
+import 'dart:io';
+const String apiBaseUrl =
+    'https://sports-world-api.ehab-20albohisi.workers.dev';
 void main() {
   runApp(const SportsWorld());
 }
@@ -218,32 +221,212 @@ class NewsTab extends StatelessWidget {
   }
 }
 
-class MatchesTab extends StatelessWidget {
+
+class MatchesTab extends StatefulWidget {
   const MatchesTab({super.key});
+
+  @override
+  State<MatchesTab> createState() => _MatchesTabState();
+}
+
+class _MatchesTabState extends State<MatchesTab> {
+  late Future<List<dynamic>> matchesFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    matchesFuture = fetchFixtures();
+  }
 
   @override
   Widget build(BuildContext context) {
     return ListView(
       padding: const EdgeInsets.all(16),
-      children: const [
-        Text(
+      children: [
+        const Text(
           'المباريات والنتائج',
-          style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
+          style: TextStyle(
+            fontSize: 21,
+            fontWeight: FontWeight.bold,
+          ),
         ),
-        SizedBox(height: 12),
-        MatchCard(home: 'برشلونة', away: 'ريال مدريد'),
-        MatchCard(home: 'ليفربول', away: 'أرسنال'),
-        MatchCard(home: 'بايرن ميونخ', away: 'بوروسيا دورتموند'),
-        SizedBox(height: 12),
-        Text(
-          'هذه أمثلة تجريبية وليست مباريات مباشرة.',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: Colors.white54),
+        const SizedBox(height: 16),
+
+        FutureBuilder<List<dynamic>>(
+          future: matchesFuture,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState ==
+                ConnectionState.waiting) {
+              return const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(30),
+                  child: CircularProgressIndicator(),
+                ),
+              );
+            }
+
+            if (snapshot.hasError) {
+              return const Center(
+                child: Text(
+                  'تعذر تحميل المباريات. حاول لاحقاً.',
+                  style: TextStyle(color: Colors.white),
+                ),
+              );
+            }
+
+            final matches = snapshot.data ?? [];
+
+            if (matches.isEmpty) {
+              return const Center(
+                child: Text(
+                  'لا توجد مباريات اليوم',
+                  style: TextStyle(color: Colors.white),
+                ),
+              );
+            }
+
+            return Column(
+              children: matches.map((match) {
+                final home = match['teams']?['home'];
+                final away = match['teams']?['away'];
+                final goals = match['goals'];
+                final status = match['fixture']?['status'];
+
+                final homeName =
+                    home?['name']?.toString() ?? 'الفريق المضيف';
+                final awayName =
+                    away?['name']?.toString() ?? 'الفريق الضيف';
+
+                final homeLogo = home?['logo']?.toString() ?? '';
+                final awayLogo = away?['logo']?.toString() ?? '';
+
+                final homeGoals = goals?['home']?.toString() ?? '-';
+                final awayGoals = goals?['away']?.toString() ?? '-';
+
+                final statusShort =
+                    status?['short']?.toString() ?? '';
+
+                final elapsed = status?['elapsed'];
+
+                String matchStatus;
+
+                if (statusShort == 'FT' ||
+                    statusShort == 'AET' ||
+                    statusShort == 'PEN') {
+                  matchStatus = 'انتهت';
+                } else if (statusShort == 'LIVE' ||
+                    statusShort == '1H' ||
+                    statusShort == '2H' ||
+                    statusShort == 'HT' ||
+                    statusShort == 'ET') {
+                  matchStatus = 'مباشر ${elapsed ?? ""}';
+                } else if (statusShort == 'NS') {
+                  matchStatus = 'لم تبدأ';
+                } else {
+                  matchStatus = status?['long']?.toString() ?? 'غير محدد';
+                }
+
+                return Card(
+                  color: panel,
+                  margin: const EdgeInsets.only(bottom: 12),
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      children: [
+                        Text(
+                          match['league']?['name']?.toString() ?? '',
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 12,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                children: [
+                                  if (homeLogo.isNotEmpty)
+                                    Image.network(
+                                      homeLogo,
+                                      width: 38,
+                                      height: 38,
+                                      errorBuilder: (_, __, ___) =>
+                                          const Icon(Icons.shield),
+                                    ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    homeName,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+
+                            Column(
+                              children: [
+                                Text(
+                                  '$homeGoals - $awayGoals',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 23,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                const SizedBox(height: 5),
+                                Text(
+                                  matchStatus,
+                                  style: TextStyle(
+                                    color: statusShort == 'NS'
+                                        ? Colors.white70
+                                        : green,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+
+                            Expanded(
+                              child: Column(
+                                children: [
+                                  if (awayLogo.isNotEmpty)
+                                    Image.network(
+                                      awayLogo,
+                                      width: 38,
+                                      height: 38,
+                                      errorBuilder: (_, __, ___) =>
+                                          const Icon(Icons.shield),
+                                    ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    awayName,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }).toList(),
+            );
+          },
         ),
       ],
     );
   }
 }
+
 
 class MatchCard extends StatelessWidget {
   final String home;
@@ -318,5 +501,30 @@ class LeaguesTab extends StatelessWidget {
         ),
       ],
     );
+  }
+}
+Future<List<dynamic>> fetchFixtures() async {
+  final now = DateTime.now();
+  final date =
+      '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+
+  final client = HttpClient();
+
+  try {
+    final uri = Uri.parse('$apiBaseUrl/fixtures?date=$date');
+    final request = await client.getUrl(uri);
+    final response = await request.close();
+
+    final body = await response.transform(utf8.decoder).join();
+
+    if (response.statusCode != 200) {
+      throw Exception('فشل جلب المباريات: ${response.statusCode}');
+    }
+
+    final data = jsonDecode(body);
+
+    return data['response'] as List<dynamic>;
+  } finally {
+    client.close();
   }
 }
